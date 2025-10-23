@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Razorpay Demo</title>
+  </head>
+  <body>
+    <button id="rzp-button1">Pay with Razorpay</button>
+
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+
+    <script>
+      document.getElementById("rzp-button1").onclick = async function (e) {
+        e.preventDefault();
+        const amount = 10;
+        const studentName = "ram";
+
+        const response = await axios.post(
+          `http://localhost:1227/api/payment/create-order?paymentRequestId=${Date.now()}&totalAmount=${amount}&studentName=${studentName}`
+        );
+
+        const data = response.data; 
+        console.log("Order created:", data);
+
+        // 2) Open Razorpay Checkout
+        const options = {
+          key: "rzp_test_RJSZzqVgxrpLKM", // test key for client-side use only
+          amount: data.amount,
+          currency: data.currency,
+          order_id: data.id,
+          name: "Ram",
+          description: "Test Transaction",
+
+          // SUCCESS HANDLER: send details to /verify-order
+          handler: async function (response) {
+            try {
+              // response has: razorpay_order_id, razorpay_payment_id, razorpay_signature
+              const verifyUrl =
+                "http://localhost:1227/api/payment/verify-order" +
+                `?orderId=${encodeURIComponent(response.razorpay_order_id)}` +
+                `&paymentId=${encodeURIComponent(
+                  response.razorpay_payment_id
+                )}` +
+                `&razorpaySignature=${encodeURIComponent(
+                  response.razorpay_signature
+                )}`;
+
+              // POST with query params (matches your controller signature)
+              const verifyRes = await fetch(verifyUrl, { method: "POST" });
+
+              if (!verifyRes.ok) {
+                const msg = await verifyRes.text();
+                alert("Payment verification failed 🤦‍♂️");
+                return;
+              }
+
+              let verified = false;
+              const contentType = verifyRes.headers.get("content-type") || "";
+              if (contentType.includes("application/json")) {
+                verified = Boolean(await verifyRes.json());
+              } else {
+                verified =
+                  (await verifyRes.text()).trim().toLowerCase() === "true";
+              }
+
+              if (verified) {
+                alert("Payment verified");
+              } else {
+                alert("Payment verification failed ");
+              }
+            } catch (err) {
+              console.error(err);
+              alert("Network error during verification");
+            }
+          },
+
+          prefill: {
+            name: studentName,
+            email: "vamsiram@gmail.com",
+            contact: "9550014789",
+          },
+          theme: { color: "#3399cc" },
+        };
+
+        const rzp1 = new Razorpay(options);
+
+        // FAILURE HANDLER
+        rzp1.on("payment.failed", (resp) => {
+          alert(
+            "Payment failed: " + (resp?.error?.description || "Unknown error")
+          );
+        });
+
+        rzp1.open();
+      };
+    </script>
+  </body>
+</html>
